@@ -67,11 +67,75 @@ class Library {
     }
 }
 
+// Form validation using the Constraint Validation API
+class FormValidator {
+    constructor(form) {
+        this.form = form;
+        this.fields = [...form.querySelectorAll('input[required]')];
+
+        // Validate as the user types
+        this.fields.forEach(field => {
+            field.addEventListener('input', () => this.validateField(field));
+        });
+    }
+
+    validateField(field) {
+        // `required` accepts whitespace-only text, so catch that ourselves
+        field.setCustomValidity('');
+        if (field.type === 'text' && field.value.length > 0 && field.value.trim() === '') {
+            field.setCustomValidity(`${field.placeholder} can't be only spaces.`);
+        }
+
+        const error = field.nextElementSibling;
+        if (field.validity.valid) {
+            error.textContent = '';
+            field.classList.remove('invalid');
+            return true;
+        }
+
+        error.textContent = this.getErrorMessage(field);
+        field.classList.add('invalid');
+        return false;
+    }
+
+    getErrorMessage(field) {
+        const name = field.placeholder;
+        const { validity } = field;
+
+        if (validity.customError) return field.validationMessage;
+        if (validity.badInput) return `${name} must be a number.`;
+        if (validity.valueMissing) return `${name} is required.`;
+        if (validity.rangeUnderflow) return `${name} must be at least ${field.min}.`;
+        if (validity.rangeOverflow) return `${name} can't be more than ${field.max}.`;
+        if (validity.stepMismatch) return `${name} must be a whole number.`;
+        if (validity.tooLong) return `${name} can't be longer than ${field.maxLength} characters.`;
+        return field.validationMessage;
+    }
+
+    // Validate every field; focus the first invalid one
+    validate() {
+        const results = this.fields.map(field => this.validateField(field));
+        const firstInvalid = this.fields.find((_, i) => !results[i]);
+        if (firstInvalid) firstInvalid.focus();
+        return !firstInvalid;
+    }
+
+    clearErrors() {
+        this.fields.forEach(field => {
+            field.setCustomValidity('');
+            field.classList.remove('invalid');
+            field.nextElementSibling.textContent = '';
+        });
+    }
+}
+
 // UI interactions and rendering
 class LibraryUI {
     constructor() {
         this.library = new Library();
         this.currentEditingId = null;
+        this.addValidator = new FormValidator(document.getElementById('bookForm'));
+        this.editValidator = new FormValidator(document.getElementById('editForm'));
         this.initEventListeners();
         this.displayBooks();
     }
@@ -105,15 +169,12 @@ class LibraryUI {
     }
 
     addBook() {
+        if (!this.addValidator.validate()) return;
+
         const title = document.getElementById('bookTitle').value.trim();
         const author = document.getElementById('bookAuthor').value.trim();
         const pages = parseInt(document.getElementById('bookPages').value);
         const isRead = document.getElementById('bookRead').checked;
-
-        if (!title || !author || !pages) {
-            alert('Please fill in all fields!');
-            return;
-        }
 
         const book = new Book(title, author, pages, isRead);
         this.library.addBook(book);
@@ -193,19 +254,19 @@ class LibraryUI {
         document.getElementById('editPages').value = book.pages;
         document.getElementById('editRead').checked = book.isRead;
 
+        // Don't show errors left over from a previous edit
+        this.editValidator.clearErrors();
+
         document.getElementById('editModal').style.display = 'block';
     }
 
     updateBook() {
+        if (!this.editValidator.validate()) return;
+
         const title = document.getElementById('editTitle').value.trim();
         const author = document.getElementById('editAuthor').value.trim();
         const pages = parseInt(document.getElementById('editPages').value);
         const isRead = document.getElementById('editRead').checked;
-
-        if (!title || !author || !pages) {
-            alert('Please fill in all fields!');
-            return;
-        }
 
         this.library.updateBook(this.currentEditingId, {
             title,
